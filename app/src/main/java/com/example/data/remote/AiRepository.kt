@@ -37,7 +37,10 @@ class AiRepositoryImpl(
             val key = BuildConfig.GROQ_API_KEY.trim()
             key.isNotBlank() && !key.startsWith("YOUR_")
         }
-        AiProvider.GEMINI -> true
+        AiProvider.GEMINI -> {
+            val key = BuildConfig.GEMINI_API_KEY.trim()
+            key.isNotBlank() && !key.startsWith("YOUR_")
+        }
     }
 
     override fun streamCompletion(
@@ -57,6 +60,7 @@ class AiRepositoryImpl(
                 temperature = temperature
             )
             AiProvider.GEMINI -> geminiClient.streamChat(
+                apiKey = BuildConfig.GEMINI_API_KEY,
                 model = model,
                 persona = persona,
                 history = history,

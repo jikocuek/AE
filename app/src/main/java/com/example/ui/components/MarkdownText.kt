@@ -37,56 +37,101 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.graphics.Color
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalAetherColors
 
 private sealed interface MarkdownBlock {
-    data class TextParagraph(val text: String) : MarkdownBlock
+    data class Paragraph(val text: String) : MarkdownBlock
     data class Heading(val level: Int, val text: String) : MarkdownBlock
+    data class ListItem(val marker: String, val depth: Int, val text: String) : MarkdownBlock
+    data class Quote(val text: String) : MarkdownBlock
+    data class Table(val rows: List<List<String>>) : MarkdownBlock
     data class CodeBlock(val language: String, val code: String) : MarkdownBlock
+    data object Divider : MarkdownBlock
 }
 
 @Composable
-fun MarkdownText(
-    markdown: String,
-    modifier: Modifier = Modifier
-) {
+fun MarkdownText(markdown: String, modifier: Modifier = Modifier) {
     val blocks = remember(markdown) { parseMarkdownBlocks(markdown) }
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        blocks.forEach { block ->
+    val ink = MaterialTheme.colorScheme.onSurface
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val chip = MaterialTheme.colorScheme.surfaceVariant
+    val line = LocalAetherColors.current.hairline
+    val body = MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp)
+    fun inline(t: String) = buildInlineAnnotatedString(t, ink, chip)
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        blocks.forEachIndexed { index, block ->
+            val previous = blocks.getOrNull(index - 1)
+            val gap = when {
+                previous == null -> 0.dp
+                block is MarkdownBlock.ListItem && previous is MarkdownBlock.ListItem -> 6.dp
+                block is MarkdownBlock.Heading -> 20.dp
+                else -> 12.dp
+            }
+            if (gap > 0.dp) Spacer(modifier = Modifier.height(gap))
+
             when (block) {
-                is MarkdownBlock.Heading -> {
-                    val style = when (block.level) {
-                        1 -> MaterialTheme.typography.titleLarge
-                        2 -> MaterialTheme.typography.titleMedium
-                        else -> MaterialTheme.typography.labelLarge
+                is MarkdownBlock.Heading -> Text(
+                    text = inline(block.text),
+                    style = if (block.level == 1) MaterialTheme.typography.titleLarge
+                    else MaterialTheme.typography.titleMedium,
+                    color = ink
+                )
+                is MarkdownBlock.Paragraph -> Text(inline(block.text), style = body, color = ink)
+                is MarkdownBlock.ListItem -> Row(
+                    modifier = Modifier.padding(start = (block.depth * 18).dp)
+                ) {
+                    Text(block.marker, style = body, color = muted, modifier = Modifier.widthIn(min = 24.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(inline(block.text), style = body, color = ink, modifier = Modifier.weight(1f))
+                }
+                is MarkdownBlock.Quote -> Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = chip,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(inline(block.text), style = body, color = muted, modifier = Modifier.padding(12.dp))
+                }
+                is MarkdownBlock.Table -> TableCard(block.rows, line) { inline(it) }
+                is MarkdownBlock.CodeBlock -> CodeSnippetCard(block.language, block.code)
+                MarkdownBlock.Divider -> HorizontalDivider(color = line)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TableCard(rows: List<List<String>>, line: Color, inline: (String) -> AnnotatedString) {
+    val columns = rows.maxOf { it.size }
+    val wide = columns > 3
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, line),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = if (wide) Modifier.horizontalScroll(rememberScrollState()) else Modifier) {
+            rows.forEachIndexed { r, row ->
+                if (r > 0) HorizontalDivider(
+                    color = line,
+                    modifier = if (wide) Modifier.width((columns * 140).dp) else Modifier
+                )
+                Row {
+                    repeat(columns) { c ->
+                        Text(
+                            text = inline(row.getOrElse(c) { "" }),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (r == 0) FontWeight.SemiBold else FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = (if (wide) Modifier.width(140.dp) else Modifier.weight(1f))
+                                .padding(10.dp)
+                        )
                     }
-                    Text(
-                        text = buildInlineAnnotatedString(
-                            text = block.text,
-                            codeColor = MaterialTheme.colorScheme.primary,
-                            codeBg = MaterialTheme.colorScheme.surfaceVariant
-                        ),
-                        style = style,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                is MarkdownBlock.TextParagraph -> {
-                    Text(
-                        text = buildInlineAnnotatedString(
-                            text = block.text,
-                            codeColor = MaterialTheme.colorScheme.primary,
-                            codeBg = MaterialTheme.colorScheme.surfaceVariant
-                        ),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                is MarkdownBlock.CodeBlock -> {
-                    CodeSnippetCard(language = block.language, code = block.code)
                 }
             }
         }
@@ -116,7 +161,7 @@ private fun CodeSnippetCard(language: String, code: String) {
                 Text(
                     text = language.ifBlank { "code" }.lowercase(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 IconButton(
                     onClick = {
@@ -148,137 +193,112 @@ private fun CodeSnippetCard(language: String, code: String) {
             )
         }
     }
-    Spacer(modifier = Modifier.height(2.dp))
 }
 
-private fun parseMarkdownBlocks(input: String): List<MarkdownBlock> {
-    if (input.isBlank()) return emptyList()
-    val lines = input.lines()
-    val blocks = mutableListOf<MarkdownBlock>()
-    val paragraphBuffer = StringBuilder()
-    var inCodeBlock = false
-    var codeLang = ""
-    val codeBuffer = StringBuilder()
+private val HEADING = Regex("^(#{1,6})\\s+(.*)$")
+private val BULLET = Regex("^[-*+•]\\s+(.*)$")
+private val NUMBERED = Regex("^(\\d{1,3}[.)])\\s+(.*)$")
+private val RULE = Regex("^(-{3,}|\\*{3,}|_{3,})$")
+private val TABLE_SEPARATOR = Regex("^[|:\\-\\s]+$")
 
-    fun flushParagraph() {
-        if (paragraphBuffer.isNotBlank()) {
-            blocks.add(MarkdownBlock.TextParagraph(paragraphBuffer.toString().trimEnd()))
-            paragraphBuffer.clear()
+private fun parseMarkdownBlocks(input: String): List<MarkdownBlock> {
+    val blocks = mutableListOf<MarkdownBlock>()
+    val paragraph = mutableListOf<String>()
+    val lines = input.lines()
+
+    fun flush() {
+        if (paragraph.isNotEmpty()) {
+            blocks.add(MarkdownBlock.Paragraph(paragraph.joinToString("\n")))
+            paragraph.clear()
         }
     }
 
-    for (rawLine in lines) {
-        val trimmed = rawLine.trimStart()
-        if (trimmed.startsWith("```")) {
-            if (!inCodeBlock) {
-                flushParagraph()
-                inCodeBlock = true
-                codeLang = trimmed.removePrefix("```").trim()
-                codeBuffer.clear()
-            } else {
-                blocks.add(MarkdownBlock.CodeBlock(codeLang, codeBuffer.toString().trimEnd()))
-                inCodeBlock = false
-                codeLang = ""
-                codeBuffer.clear()
-            }
-            continue
-        }
-
-        if (inCodeBlock) {
-            codeBuffer.appendLine(rawLine)
-            continue
-        }
+    var i = 0
+    while (i < lines.size) {
+        val raw = lines[i]
+        val line = raw.trim()
+        val indent = raw.length - raw.trimStart().length
+        val heading = HEADING.find(line)
+        val bullet = BULLET.find(line)
+        val numbered = NUMBERED.find(line)
 
         when {
-            trimmed.startsWith("### ") -> {
-                flushParagraph()
-                blocks.add(MarkdownBlock.Heading(3, trimmed.removePrefix("### ").trim()))
+            line.startsWith("```") -> {
+                flush()
+                val code = mutableListOf<String>()
+                i++
+                while (i < lines.size && !lines[i].trim().startsWith("```")) {
+                    val current = lines[i]
+                    val strip = minOf(indent, current.length - current.trimStart().length)
+                    code.add(current.drop(strip))
+                    i++
+                }
+                blocks.add(MarkdownBlock.CodeBlock(line.removePrefix("```").trim(), code.joinToString("\n").trimEnd()))
             }
-            trimmed.startsWith("## ") -> {
-                flushParagraph()
-                blocks.add(MarkdownBlock.Heading(2, trimmed.removePrefix("## ").trim()))
+            line.isEmpty() -> flush()
+            RULE.matches(line) -> { flush(); blocks.add(MarkdownBlock.Divider) }
+            line.startsWith("|") -> {
+                flush()
+                val rows = mutableListOf<List<String>>()
+                while (i < lines.size && lines[i].trim().startsWith("|")) {
+                    val row = lines[i].trim()
+                    if (!(TABLE_SEPARATOR.matches(row) && row.contains('-'))) {
+                        rows.add(row.removePrefix("|").removeSuffix("|").split("|").map { it.trim() })
+                    }
+                    i++
+                }
+                if (rows.isNotEmpty()) blocks.add(MarkdownBlock.Table(rows))
+                continue
             }
-            trimmed.startsWith("# ") -> {
-                flushParagraph()
-                blocks.add(MarkdownBlock.Heading(1, trimmed.removePrefix("# ").trim()))
+            heading != null -> {
+                flush()
+                blocks.add(MarkdownBlock.Heading(heading.groupValues[1].length, heading.groupValues[2]))
             }
-            trimmed.isEmpty() -> {
-                flushParagraph()
+            bullet != null -> {
+                flush()
+                blocks.add(MarkdownBlock.ListItem("•", minOf(indent / 2, 3), bullet.groupValues[1]))
             }
-            trimmed.startsWith("- ") || trimmed.startsWith("* ") -> {
-                val bulletText = "• ${trimmed.drop(2)}"
-                if (paragraphBuffer.isNotEmpty()) paragraphBuffer.appendLine()
-                paragraphBuffer.append(bulletText)
+            numbered != null -> {
+                flush()
+                blocks.add(MarkdownBlock.ListItem(numbered.groupValues[1], minOf(indent / 2, 3), numbered.groupValues[2]))
             }
-            else -> {
-                if (paragraphBuffer.isNotEmpty()) paragraphBuffer.appendLine()
-                paragraphBuffer.append(rawLine)
+            line.startsWith(">") -> {
+                flush()
+                val text = line.removePrefix(">").trim()
+                val last = blocks.lastOrNull()
+                if (last is MarkdownBlock.Quote && lines[i - 1].trim().startsWith(">")) {
+                    blocks[blocks.lastIndex] = MarkdownBlock.Quote(last.text + "\n" + text)
+                } else {
+                    blocks.add(MarkdownBlock.Quote(text))
+                }
             }
+            else -> paragraph.add(line)
         }
+        i++
     }
-
-    if (inCodeBlock && codeBuffer.isNotEmpty()) {
-        blocks.add(MarkdownBlock.CodeBlock(codeLang, codeBuffer.toString().trimEnd()))
-    }
-    flushParagraph()
+    flush()
     return blocks
 }
 
-private fun buildInlineAnnotatedString(
-    text: String,
-    codeColor: androidx.compose.ui.graphics.Color,
-    codeBg: androidx.compose.ui.graphics.Color
-): AnnotatedString = buildAnnotatedString {
-    var i = 0
-    while (i < text.length) {
-        when {
-            text.startsWith("**", i) -> {
-                val end = text.indexOf("**", i + 2)
-                if (end != -1) {
-                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
-                        append(text.substring(i + 2, end))
-                    }
-                    i = end + 2
-                } else {
-                    append(text[i])
-                    i++
+private val INLINE = Regex("`([^`]+)`|\\*\\*(.+?)\\*\\*|\\*(?!\\s)([^*]+?)(?<!\\s)\\*|\\[([^\\]]+)\\]\\((https?://[^)\\s]+)\\)")
+
+private fun buildInlineAnnotatedString(text: String, codeColor: Color, codeBg: Color): AnnotatedString =
+    buildAnnotatedString {
+        var last = 0
+        INLINE.findAll(text).forEach { m ->
+            append(text.substring(last, m.range.first))
+            val (code, bold, italic, label, url) = m.destructured
+            when {
+                code.isNotEmpty() -> withStyle(
+                    SpanStyle(fontFamily = JetBrainsMonoFontFamily, fontSize = 13.5.sp, color = codeColor, background = codeBg)
+                ) { append(code) }
+                bold.isNotEmpty() -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                    append(buildInlineAnnotatedString(bold, codeColor, codeBg))
                 }
+                italic.isNotEmpty() -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(italic) }
+                else -> append("$label ($url)")
             }
-            text[i] == '`' -> {
-                val end = text.indexOf('`', i + 1)
-                if (end != -1) {
-                    withStyle(
-                        SpanStyle(
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 13.5.sp,
-                            color = codeColor,
-                            background = codeBg
-                        )
-                    ) {
-                        append(" ${text.substring(i + 1, end)} ")
-                    }
-                    i = end + 1
-                } else {
-                    append(text[i])
-                    i++
-                }
-            }
-            text[i] == '*' -> {
-                val end = text.indexOf('*', i + 1)
-                if (end != -1 && end > i + 1) {
-                    withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
-                        append(text.substring(i + 1, end))
-                    }
-                    i = end + 1
-                } else {
-                    append(text[i])
-                    i++
-                }
-            }
-            else -> {
-                append(text[i])
-                i++
-            }
+            last = m.range.last + 1
         }
+        append(text.substring(last))
     }
-}

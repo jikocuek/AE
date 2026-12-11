@@ -43,6 +43,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -699,17 +700,23 @@ private fun ChatMessageRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End
         ) {
-            Surface(
-                shape = RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp),
-                color = aetherColors.userBubble,
-                modifier = Modifier.widthIn(max = 560.dp)
+            Box(
+                modifier = Modifier.fillMaxWidth(0.84f),
+                contentAlignment = Alignment.CenterEnd
             ) {
-                Text(
-                    text = message.content,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = aetherColors.onUserBubble,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                )
+                Surface(
+                    shape = RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp),
+                    color = aetherColors.userBubble
+                ) {
+                    SelectionContainer {
+                        Text(
+                            text = message.content.trim(),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = aetherColors.onUserBubble,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp)
+                        )
+                    }
+                }
             }
         }
     } else {
@@ -737,13 +744,6 @@ private fun ChatMessageRow(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (message.latencyMs != null && !isStreaming) {
-                    Text(
-                        text = "• ${message.latencyMs} ms",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                    )
-                }
                 if (isStreaming) {
                     StreamingPulseDot()
                 }
@@ -834,7 +834,7 @@ private fun ChatMessageRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
-                MarkdownText(markdown = message.content)
+                SelectionContainer { MarkdownText(markdown = message.content) }
             }
 
             if (message.isPlaceholderNotice && !isStreaming) {
