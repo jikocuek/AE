@@ -1,0 +1,6 @@
+{
+  "name": "Aether AI",
+  "description": "Asisten virtual cerdas dengan chat real-time, voice recognition, dan dukungan model Groq serta Gemini.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
